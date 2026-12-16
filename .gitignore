@@ -1,0 +1,10 @@
+build/
+.gradle/
+.kotlin/
+tgmod.properties
+*.log
+mods/*.jar
+native/*.so
+hs_err_pid*.log
+replay_pid*.log
+local.properties
