@@ -1,0 +1,199 @@
+# tgmod
+
+![CI](https://github.com/fpvboy6757465/tgmod/actions/workflows/ci.yml/badge.svg)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)
+![JVM](https://img.shields.io/badge/JVM-21-orange?logo=openjdk&logoColor=white)
+![TDLib](https://img.shields.io/badge/TDLib-1.8.72-2CA5E0?logo=telegram&logoColor=white)
+![JUnit 5](https://img.shields.io/badge/JUnit-5.14-25A162?logo=junit5&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+Собственный консольный клиент Telegram на Kotlin поверх TDLib с системой модов.
+Не бот, не Mini App и не обёртка над веб-версией: приложение работает с официальной
+библиотекой TDLib через JSON-интерфейс, а сторонние разработчики расширяют его
+jar-плагинами без пересборки клиента.
+
+![Демо-сессия tgmod](docs/screenshots/demo.png)
+
+## Зачем это бизнесу
+
+- **Платформа, а не монолит.** Ядро отвечает за авторизацию и транспорт, моды — за
+  предметную логику (автоответчики, CRM-хуки, архивация, уведомления). Новый сценарий
+  для клиента — это отдельный jar, а не релиз всего клиента.
+- **Низкая стоимость интеграции.** TDLib уже решает шифрование, MTProto, обновления
+  схемы и работу с медиа. Кодовая база клиента — несколько сотен строк на Kotlin.
+- **Изолированные сбои.** Исключение в обработчике одного мода логируется и не роняет
+  event-loop и остальные моды.
+- **Прозрачный стек.** Kotlin/JVM 21, JNA, kotlinx.serialization, Gradle, JUnit 5,
+  MockK и ktlint — стандартный корпоративный набор, который легко поддерживать.
+
+## Возможности
+
+- вход по номеру телефона, коду из Telegram и паролю 2FA;
+- event-loop TDLib в отдельном потоке, ввод в консоли не блокирует обработку событий;
+- синхронные запросы (`execute`) и асинхронные (`send`) через JSON API TDLib;
+- загрузка модов из `~/.tgmod/mods/*.jar` (или `data_dir/mods`) после авторизации;
+- стабильный публичный API мода: `Mod`, `ModContext`, события TDLib;
+- пример мода `example-mod`: отвечает `pong` на сообщение `/ping`;
+- конфигурация через `tgmod.properties` или переменные окружения;
+- unit-тесты (JUnit 5 + MockK) и линтер ktlint в CI.
+
+## Архитектура
+
+```mermaid
+flowchart LR
+    subgraph CLI["app · Kotlin/JVM 21"]
+        Main["Main.kt<br/>конфиг · login flow"]
+        Client["TdClient<br/>event-loop · listeners"]
+        Mods["ModManager<br/>URLClassLoader"]
+    end
+    JNA["TdJsonLibrary<br/>JNA"]
+    TDLib["libtdjson.so<br/>TDLib 1.8.72"]
+    TG["Telegram API"]
+    Jar["mods/*.jar"] --> Mods
+    Main --> Client
+    Mods --> Client
+    Client --> JNA --> TDLib --> TG
+    TG --> TDLib --> JNA --> Client --> Mods
+```
+
+- **`tdlib/`** — JNA-биндинг `td_json_client_*` и `TdClient`: event-loop, парсинг JSON,
+  диспетчеризация слушателей с изоляцией исключений.
+- **`mod/`** — контракт `Mod`, `ModContext` (доступ к `send`/`execute`/`onEvent`/`log`)
+  и `ModManager`: сканирует jar, находит реализации `Mod` и инициализирует их.
+- **`Main.kt`** — загрузка конфига, машина состояний авторизации, запуск модов и
+  ожидание завершения.
+- **`example-mod/`** — самостоятельный Gradle-модуль, который собирается в отдельный
+  jar и подключается к приложению только через `compileOnly(project(":app"))`.
+
+Моды загружаются `URLClassLoader` с загрузчиком приложения в качестве родителя,
+поэтому интерфейс `Mod` у клиента и мода — один и тот же класс. Моды считаются
+доверенными: они исполняются в процессе приложения без песочницы.
+
+## Стек
+
+| Слой | Технологии |
+|---|---|
+| Язык и сборка | Kotlin 2.5, Gradle 8.14 (wrapper), JDK 21 |
+| Telegram | TDLib 1.8.72 (`libtdjson.so`, JSON API) |
+| Мост в нативный код | JNA 5.19 |
+| JSON | kotlinx.serialization 1.13 |
+| Тесты | JUnit 5.14, MockK 1.14 |
+| Качество кода | ktlint 15 (Gradle plugin) |
+| CI | GitHub Actions |
+
+## Быстрый старт
+
+Нужны JDK 21+, `libtdjson.so` (см. ниже) и `api_id`/`api_hash` с
+<https://my.telegram.org> → API development tools.
+
+```bash
+# 1. конфигурация
+cp tgmod.properties.example tgmod.properties
+# впишите api_id и api_hash
+
+# 2. запуск одной командой (из корня репозитория)
+TDJSON_DIR=$(pwd)/native ./gradlew :app:run
+```
+
+Либо установленный дистрибутив:
+
+```bash
+./gradlew :app:installDist
+TDJSON_DIR=$(pwd)/native app/build/install/app/bin/app
+```
+
+`TDJSON_DIR` — каталог с `libtdjson.so`; приложение само выставляет
+`-Djna.library.path`. Можно передать путь напрямую:
+`JAVA_OPTS=-Djna.library.path=/path/to/tdlib app/build/install/app/bin/app`.
+
+В консоли: номер телефона → код из Telegram → пароль 2FA (если включён).
+База и файлы TDLib хранятся в `~/.tgmod` (переопределяется `data_dir`).
+
+### Сборка libtdjson.so
+
+Готовая библиотека в репозиторий не коммитится (48 МБ). Официальная инструкция:
+<https://tdlib.github.io/td/build.html>.
+
+```bash
+git clone --depth 1 https://github.com/tdlib/td.git tdlib-src
+cmake -S tdlib-src -B tdlib-build -DCMAKE_BUILD_TYPE=Release
+cmake --build tdlib-build --target tdjson -j"$(nproc)"
+mkdir -p native && cp tdlib-build/libtdjson.so native/
+```
+
+В CI нативные тесты не требуются: unit-тесты не загружают `libtdjson.so`.
+
+## Тесты и качество
+
+```bash
+./gradlew test          # JUnit 5 + MockK
+./gradlew ktlintCheck   # линтер
+./gradlew check         # всё вместе
+```
+
+Что покрыто:
+
+- `HelloModTest` — мод отвечает `pong` в тот же чат, игнорирует чужие сообщения и
+  другие типы событий, пишет жизненный цикл в лог;
+- `ModManagerTest` — создание отсутствующей директории модов, пропуск битого jar без
+  влияния на остальные моды, загрузка мода из настоящего jar и вызов `onDestroy`.
+
+CI (`.github/workflows/ci.yml`) запускается на каждый push и pull request: JDK 21,
+`ktlintCheck`, `test`, публикация отчётов о тестах как артефакта.
+
+## Моды
+
+```kotlin
+interface Mod {
+    val id: String
+    fun onInit(context: ModContext)
+    fun onDestroy() {}
+}
+```
+
+`ModContext` предоставляет `send(json)`, `execute(json)`, `onEvent { event -> ... }`
+и `log(message)`. Подробнее — в [example-mod](example-mod/src/main/kotlin/tgmod/example/HelloMod.kt).
+
+Сборка и установка примера:
+
+```bash
+./gradlew :example-mod:jar
+mkdir -p ~/.tgmod/mods
+cp example-mod/build/libs/example-mod.jar ~/.tgmod/mods/
+```
+
+После авторизации отправьте `/ping` в любом чате — мод ответит `pong`.
+
+## Структура
+
+```
+tgmod/
+├── app/                         # клиент: конфиг, логин, TDLib, загрузчик модов
+│   └── src/
+│       ├── main/kotlin/tgmod/   # Main.kt, tdlib/, mod/
+│       └── test/kotlin/tgmod/   # JUnit 5 + MockK
+├── example-mod/                 # пример мода (собирается в отдельный jar)
+├── docs/screenshots/            # скриншоты для README и портфолио
+├── .github/workflows/ci.yml     # CI: ktlint + тесты
+├── gradle/wrapper/              # Gradle Wrapper 8.14.3
+└── tgmod.properties.example     # шаблон конфигурации
+```
+
+## Ограничения
+
+- только консольный интерфейс; GUI не реализован;
+- моды доверенные: без песочницы и проверки подписи;
+- `api_id`/`api_hash` и сессия TDLib не шифруются приложением;
+- учебный/pet-проект, не для повседневного использования.
+
+## Roadmap
+
+- [ ] хуки на исходящие и входящие сообщения в API модов;
+- [ ] горячая перезагрузка модов;
+- [ ] менеджер установки модов с проверкой версии API;
+- [ ] GUI-клиент на Compose Desktop;
+- [ ] интеграционные тесты с настоящим `libtdjson.so` в отдельном CI-джобе.
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).
