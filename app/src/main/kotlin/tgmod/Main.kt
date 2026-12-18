@@ -14,7 +14,7 @@ import kotlin.system.exitProcess
 /**
  * Точка входа клиента: конфиг, логин через TDLib, загрузка модов.
  */
-fun main() {
+fun consoleMain() {
     // Позволяет указывать каталог с libtdjson.so через TDJSON_DIR
     // и для установленного дистрибутива, а не только через gradle :app:run.
     if (System.getProperty("jna.library.path").isNullOrEmpty()) {
