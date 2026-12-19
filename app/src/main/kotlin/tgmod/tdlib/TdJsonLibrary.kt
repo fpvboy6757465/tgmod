@@ -5,6 +5,7 @@ package tgmod.tdlib
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import java.io.File
 
 /**
  * JNA-биндинг к C API TDLib (td_json_client.h).
@@ -39,4 +40,19 @@ interface TdJsonLibrary : Library {
 
 object TdJsonLibraryHolder {
     val INSTANCE: TdJsonLibrary = Native.load("tdjson", TdJsonLibrary::class.java) as TdJsonLibrary
+}
+
+/** Ищет libtdjson в TDJSON_DIR, а затем в ресурсах установленного пакета. */
+fun configureNativeLibraryPath() {
+    if (!System.getProperty("jna.library.path").isNullOrEmpty()) return
+    System.getenv("TDJSON_DIR")?.takeIf { it.isNotBlank() }?.let {
+        System.setProperty("jna.library.path", it)
+        return
+    }
+    val resourcesDir = System.getProperty("compose.application.resources.dir") ?: return
+    val isWindows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+    val libName = if (isWindows) "tdjson.dll" else "libtdjson.so"
+    if (File(resourcesDir, libName).exists()) {
+        System.setProperty("jna.library.path", resourcesDir)
+    }
 }

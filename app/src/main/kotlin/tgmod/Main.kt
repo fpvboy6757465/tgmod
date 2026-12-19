@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import tgmod.mod.ModContext
 import tgmod.mod.ModManager
 import tgmod.tdlib.TdClient
+import tgmod.tdlib.configureNativeLibraryPath
 import java.io.File
 import java.util.Properties
 import java.util.concurrent.LinkedBlockingQueue
@@ -15,13 +16,7 @@ import kotlin.system.exitProcess
  * Точка входа клиента: конфиг, логин через TDLib, загрузка модов.
  */
 fun consoleMain() {
-    // Позволяет указывать каталог с libtdjson.so через TDJSON_DIR
-    // и для установленного дистрибутива, а не только через gradle :app:run.
-    if (System.getProperty("jna.library.path").isNullOrEmpty()) {
-        System.getenv("TDJSON_DIR")?.takeIf { it.isNotBlank() }?.let {
-            System.setProperty("jna.library.path", it)
-        }
-    }
+    configureNativeLibraryPath()
 
     val config = Config.load()
     if (config == null) {
@@ -81,10 +76,14 @@ data class Config(
 ) {
     companion object {
         fun load(): Config? {
-            val propsFile = File("tgmod.properties")
+            val propsFile =
+                listOf(
+                    File("tgmod.properties"),
+                    File(System.getProperty("user.home"), ".tgmod/tgmod.properties"),
+                ).firstOrNull { it.isFile }
             val props =
                 Properties().apply {
-                    if (propsFile.exists()) propsFile.inputStream().use { load(it) }
+                    if (propsFile != null) propsFile.inputStream().use { load(it) }
                 }
 
             val apiId =

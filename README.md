@@ -109,20 +109,52 @@ TDJSON_DIR=$(pwd)/native ./gradlew :app:run
 TDJSON_DIR=$(pwd)/native ./gradlew :app:run --args="--console"
 ```
 
-Либо установленный дистрибутив:
+Локальный дистрибутив без системы пакетов:
 
 ```bash
-./gradlew :app:installDist
-TDJSON_DIR=$(pwd)/native app/build/install/app/bin/app
+./gradlew :app:createDistributable
+TDJSON_DIR=$(pwd)/native app/build/compose/binaries/main/app/tgmod/bin/tgmod
 ```
 
 `TDJSON_DIR` — каталог с `libtdjson.so`; приложение само выставляет
-`-Djna.library.path`. Можно передать путь напрямую:
-`JAVA_OPTS=-Djna.library.path=/path/to/tdlib app/build/install/app/bin/app`.
+`-Djna.library.path`. В установленном пакете библиотека уже лежит внутри,
+а конфиг дополнительно ищется в `~/.tgmod/tgmod.properties`
+(`%USERPROFILE%\.tgmod\tgmod.properties` на Windows).
 
 В GUI: номер телефона → код из Telegram → пароль 2FA (если включён). Выбранная
 тема и показ ID сохраняются в `~/.tgmod/ui.properties`. База и файлы TDLib хранятся
 в `~/.tgmod` (переопределяется `data_dir`).
+
+### Пакеты .deb и .exe
+
+Готовые пакеты собираются в GitHub Actions (`.github/workflows/release.yml`) по
+тегу `v*` и прикладываются к GitHub Release; вручную тот же workflow запускается
+через `workflow_dispatch` и оставляет файлы в артефактах прогона.
+
+`tgmod` — десктопное JVM-приложение, поэтому `.apk` для него нет (это не Android-клиент).
+
+**Debian/Ubuntu (.deb):**
+
+```bash
+./gradlew :app:packageDeb
+sudo apt install ./app/build/compose/binaries/main/deb/tgmod_0.1.0_amd64.deb
+```
+
+После установки: `tgmod` в меню приложений или `/opt/tgmod/bin/tgmod`,
+консольный режим — `/opt/tgmod/bin/tgmod --console`. Нужны glibc 2.38+ и
+`libssl3` (Debian 13 / Ubuntu 24.04 и новее). В deb уже входят TDLib и JRE.
+
+**Windows (.exe):**
+
+Собрать на Windows (нужен WiX Toolset 3.x):
+
+```powershell
+./gradlew :app:packageExe
+```
+
+Инсталлятор появится в `app\build\compose\binaries\main\exe\tgmod-0.1.0.exe`
+(установка per-user, ярлык в меню «Пуск»). В CI Windows-сборка складывает
+`tdjson.dll` и его MinGW-зависимости в ресурсы пакета.
 
 ### Сборка libtdjson.so
 
@@ -153,7 +185,8 @@ mkdir -p native && cp tdlib-build/libtdjson.so native/
 - `ModManagerTest` — создание отсутствующей директории модов, пропуск битого jar без
   влияния на остальные моды, загрузка мода из настоящего jar и вызов `onDestroy`;
 - `GuiLogicTest` — темы и сохранение настроек, разбор сообщений/чатов TDLib, кэш
-  удалённых сообщений и сортировка истории.
+  удалённых сообщений и сортировка истории;
+- `ConfigTest` — чтение `tgmod.properties` из `~/.tgmod`.
 
 CI (`.github/workflows/ci.yml`) запускается на каждый push и pull request: JDK 21,
 `ktlintCheck`, `test`, публикация отчётов о тестах как артефакта.
@@ -191,14 +224,16 @@ tgmod/
 │       └── test/kotlin/tgmod/   # JUnit 5 + MockK
 ├── example-mod/                 # пример мода (собирается в отдельный jar)
 ├── docs/screenshots/            # скриншоты для README и портфолио
+├── packaging/                   # иконки для .deb и .exe
 ├── .github/workflows/ci.yml     # CI: ktlint + тесты
+├── .github/workflows/release.yml # сборка .deb/.exe и GitHub Release
 ├── gradle/wrapper/              # Gradle Wrapper 8.14.3
 └── tgmod.properties.example     # шаблон конфигурации
 ```
 
 ## Ограничения
 
-- это десктопный TDLib-клиент, а не форк Telegram для Android;
+- это десктопный TDLib-клиент, а не форк Telegram для Android: `.apk` не собирается;
 - удалённые сообщения хранятся только в памяти, пока клиент запущен: если текст
   сообщения не был загружен в сессию, остаётся только его ID;
 - GUI собран и покрыт тестами логики, но визуально локально не проверялся — в

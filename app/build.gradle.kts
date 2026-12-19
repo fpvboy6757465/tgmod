@@ -1,3 +1,4 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 
 plugins {
@@ -6,7 +7,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.compose")
     id("org.jlleitschuh.gradle.ktlint")
-    application
 }
 
 dependencies {
@@ -32,15 +32,6 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
-application {
-    mainClass.set("tgmod.gui.GuiMainKt")
-    // Путь к libtdjson.so можно задать переменной окружения TDJSON_DIR,
-    // например: TDJSON_DIR=/tmp/opencode/tdlib-build gradle :app:run
-    System.getenv("TDJSON_DIR")?.takeIf { it.isNotBlank() }?.let {
-        applicationDefaultJvmArgs = listOf("-Djna.library.path=$it")
-    }
-}
-
 tasks.test {
     useJUnitPlatform()
 }
@@ -54,4 +45,59 @@ extensions.configure<KtlintExtension> {
 // compose.desktop.currentOs и material3 тянут общий runtime-desktop: в дистрибутив кладём один экземпляр.
 tasks.withType<Sync>().configureEach {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+val appResourcesDir = layout.buildDirectory.dir("app-resources")
+val nativeDir = rootProject.layout.projectDirectory.dir("native")
+
+// libtdjson не коммитится (48 МБ): Linux-сборка берёт native/libtdjson.so,
+// Windows-сборка в CI кладёт DLL в native/windows/.
+val prepareNativeResources =
+    tasks.register<Sync>("prepareNativeResources") {
+        into(appResourcesDir)
+        from(nativeDir) {
+            include("libtdjson.so")
+            into("linux")
+        }
+        from(nativeDir.dir("windows")) {
+            include("*.dll")
+            into("windows")
+        }
+    }
+
+tasks.matching { it.name.endsWith("AppResources") }.configureEach {
+    dependsOn(prepareNativeResources)
+}
+
+compose.desktop {
+    application {
+        mainClass = "tgmod.gui.GuiMainKt"
+
+        nativeDistributions {
+            targetFormats(TargetFormat.Deb, TargetFormat.Exe)
+            packageName = "tgmod"
+            packageVersion = "0.1.0"
+            description = "Telegram client on TDLib with pluggable mods"
+            vendor = "fpvboy6757465"
+            appResourcesRootDir.set(appResourcesDir)
+
+            linux {
+                packageName = "tgmod"
+                debMaintainer = "fpvboy6757465@users.noreply.github.com"
+                appCategory = "Network"
+                menuGroup = "Network"
+                shortcut = true
+                iconFile.set(rootProject.file("packaging/icon.png"))
+            }
+
+            windows {
+                menuGroup = "tgmod"
+                shortcut = true
+                perUserInstall = true
+                upgradeUuid = "7f4f1c7e-9c6c-4c6e-9d0e-0d2d8a2e0b11"
+                exePackageVersion = "0.1.0"
+                iconFile.set(rootProject.file("packaging/icon.ico"))
+            }
+        }
+    }
 }

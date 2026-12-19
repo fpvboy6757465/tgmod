@@ -1,0 +1,123 @@
+name: Release packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TDJSON_VERSION: tdlib-v1.8.72-ba53e6a
+  TDJSON_LINUX_SHA256: dd69b17a12636273b37471c8efdf9b735db0ab15aa7a823333ea38199ea62e6e
+  TDJSON_WINDOWS_SHA256: 9013575690c2783c640884cc753620289588ef8e8c1fa64d6fa1163575937da5
+
+jobs:
+  deb:
+    name: Linux .deb
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch TDLib
+        run: |
+          curl -fsSL -o /tmp/tdlib.tar.gz \
+            "https://github.com/rxzsu/tdjson-builds/releases/download/${TDJSON_VERSION}/tdlib-v1.8.72-linux-x64.tar.gz"
+          echo "${TDJSON_LINUX_SHA256}  /tmp/tdlib.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/tdlib.tar.gz -C /tmp
+          mkdir -p native
+          cp -L /tmp/tdlib-v1.8.72-linux-x64/lib/libtdjson.so native/libtdjson.so
+
+      - name: Build .deb
+        run: ./gradlew :app:packageDeb --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgmod-deb
+          path: app/build/compose/binaries/main/deb/*.deb
+          if-no-files-found: error
+
+  exe:
+    name: Windows .exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch TDLib
+        shell: pwsh
+        run: |
+          $url = "https://github.com/rxzsu/tdjson-builds/releases/download/$env:TDJSON_VERSION/tdlib-v1.8.72-windows-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\tdlib.zip"
+          $hash = (Get-FileHash "$env:RUNNER_TEMP\tdlib.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:TDJSON_WINDOWS_SHA256) { throw "SHA256 mismatch: $hash" }
+          Expand-Archive "$env:RUNNER_TEMP\tdlib.zip" -DestinationPath "$env:RUNNER_TEMP\tdlib" -Force
+          New-Item -ItemType Directory -Force native\windows | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\tdlib\tdlib-v1.8.72-windows-x64\bin\*.dll" native\windows\
+          Move-Item -Force native\windows\libtdjson.dll native\windows\tdjson.dll
+
+      - name: Ensure WiX Toolset
+        shell: pwsh
+        run: |
+          $wix = $null
+          $candidates = @()
+          $cmd = Get-Command candle.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $candidates += (Split-Path $cmd.Source) }
+          $candidates += Get-ChildItem "C:\Program Files (x86)\WiX Toolset*" -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName "bin" }
+          $wix = $candidates | Where-Object { Test-Path (Join-Path $_ "candle.exe") } | Select-Object -First 1
+          if (-not $wix) {
+            choco install wixtoolset -y --no-progress
+            $candidates = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*" -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object { Join-Path $_.FullName "bin" }
+            $wix = $candidates | Where-Object { Test-Path (Join-Path $_ "candle.exe") } | Select-Object -First 1
+          }
+          if (-not $wix) { throw "WiX Toolset not found" }
+          $wix | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build .exe
+        run: ./gradlew :app:packageExe --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgmod-exe
+          path: app/build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [deb, exe]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
+          files=$(find artifacts -type f \( -name '*.deb' -o -name '*.exe' \))
+          echo "$files"
+          gh release upload "$GITHUB_REF_NAME" $files --clobber

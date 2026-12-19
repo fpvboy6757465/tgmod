@@ -47,6 +47,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import tgmod.Config
 import tgmod.consoleMain
+import tgmod.tdlib.configureNativeLibraryPath
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,11 +67,7 @@ fun main(args: Array<String>) {
         consoleMain()
         return
     }
-    if (System.getProperty("jna.library.path").isNullOrEmpty()) {
-        System.getenv("TDJSON_DIR")?.takeIf { it.isNotBlank() }?.let {
-            System.setProperty("jna.library.path", it)
-        }
-    }
+    configureNativeLibraryPath()
     val config = Config.load()
     application {
         Window(
@@ -102,7 +99,8 @@ private fun SetupRequired() {
             Text(
                 "Получите их на https://my.telegram.org (API development tools) и укажите " +
                     "в переменных окружения TG_API_ID и TG_API_HASH или в файле tgmod.properties " +
-                    "рядом с запуском. Для старого консольного интерфейса запустите с флагом --console.",
+                    "(рядом с запуском либо в ~/.tgmod/tgmod.properties). " +
+                    "Для старого консольного интерфейса запустите с флагом --console.",
                 color = Color(0xFF8E96A3),
                 fontSize = 14.sp,
             )
