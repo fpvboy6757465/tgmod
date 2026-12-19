@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -77,7 +75,7 @@ fun main(args: Array<String>) {
     application {
         Window(
             onCloseRequest = ::exitApplication,
-            title = "tgmod — Telegram mod",
+            title = "tgmod: Telegram mod",
             state = rememberWindowState(width = 1240.dp, height = 820.dp),
         ) {
             if (config == null) {
@@ -215,7 +213,7 @@ private fun Sidebar(
         }
         NavItem("Настройки", null, screen == Screen.Settings, theme) { onSelect(Screen.Settings) }
         Spacer(Modifier.weight(1f))
-        Text("Groove Box UI · TDLib", color = Color(theme.muted), fontSize = 11.sp)
+        Text("Groove Box UI, TDLib", color = Color(theme.muted), fontSize = 11.sp)
     }
 }
 
@@ -388,7 +386,7 @@ private fun ChatScreen(
                             }
                             if (showIds) {
                                 Text(
-                                    "id ${chat.id} · ${chat.kind}",
+                                    "id ${chat.id}, ${chat.kind}",
                                     color = Color(theme.accent),
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -428,7 +426,7 @@ private fun ChatScreen(
                 Text(chat?.title ?: "Чат $selectedChatId", color = Color(theme.text), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 if (showIds) {
                     Text(
-                        "chat_id $selectedChatId" + (chat?.let { " · ${it.kind}" } ?: ""),
+                        "chat_id $selectedChatId" + (chat?.let { ", ${it.kind}" } ?: ""),
                         color = Color(theme.accent),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
@@ -458,7 +456,7 @@ private fun ChatScreen(
                                 Spacer(Modifier.height(3.dp))
                                 val meta =
                                     if (showIds) {
-                                        "msg ${message.id} · sender ${message.senderId ?: "—"} · ${formatDate(message.date)}"
+                                        "msg ${message.id}, sender ${message.senderId ?: "нет"}, ${formatDate(message.date)}"
                                     } else {
                                         formatDate(message.date)
                                     }
@@ -529,7 +527,7 @@ private fun DeletedScreen(
                         }
                         if (showIds) {
                             Text(
-                                "chat ${item.chatId} · msg ${item.messageId} · sender ${item.senderId ?: "—"}",
+                                "chat ${item.chatId}, msg ${item.messageId}, sender ${item.senderId ?: "нет"}",
                                 color = Color(theme.accent),
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -556,27 +554,28 @@ private fun SettingsScreen(
     dataDir: File,
     onPrefs: (UiPrefs) -> Unit,
 ) {
-    Column(
+    LazyColumn(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(
                     Color(theme.surface),
                     RoundedCornerShape(18.dp),
-                ).padding(20.dp)
-                .verticalScroll(rememberScrollState()),
+                ).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Настройки", color = Color(theme.text), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text("Готовые темы", color = Color(theme.muted), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
-        for (item in BuiltInThemes) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Настройки", color = Color(theme.text), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Готовые темы", color = Color(theme.muted), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        items(BuiltInThemes, key = { it.id }) { item ->
             val selected = item.id == theme.id
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
                         .background(if (selected) Color(item.accentSoft) else Color(item.background), RoundedCornerShape(14.dp))
                         .border(
                             if (selected) 1.5.dp else 1.dp,
@@ -600,30 +599,32 @@ private fun SettingsScreen(
                 if (selected) Text("выбрана", color = Color(item.accent), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color(theme.surfaceAlt), RoundedCornerShape(14.dp))
-                    .clickable { onPrefs(prefs.copy(showIds = !prefs.showIds)) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                checked = prefs.showIds,
-                onCheckedChange = { onPrefs(prefs.copy(showIds = it)) },
-                colors = CheckboxDefaults.colors(checkedColor = Color(theme.accent)),
-            )
-            Column {
-                Text("Показывать ID", color = Color(theme.text), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("chat_id, user_id, message_id в чатах и удалённых", color = Color(theme.muted), fontSize = 11.sp)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color(theme.surfaceAlt), RoundedCornerShape(14.dp))
+                            .clickable { onPrefs(prefs.copy(showIds = !prefs.showIds)) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = prefs.showIds,
+                        onCheckedChange = { onPrefs(prefs.copy(showIds = it)) },
+                        colors = CheckboxDefaults.colors(checkedColor = Color(theme.accent)),
+                    )
+                    Column {
+                        Text("Показывать ID", color = Color(theme.text), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("chat_id, user_id, message_id в чатах и удалённых", color = Color(theme.muted), fontSize = 11.sp)
+                    }
+                }
+                Text("Данные: ${dataDir.absolutePath}", color = Color(theme.muted), fontSize = 11.sp)
+                Text("Моды: ${File(dataDir, "mods").absolutePath} (*.jar)", color = Color(theme.muted), fontSize = 11.sp)
+                Text("Консольный режим: tgmod --console", color = Color(theme.muted), fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Данные: ${dataDir.absolutePath}", color = Color(theme.muted), fontSize = 11.sp)
-        Text("Моды: ${File(dataDir, "mods").absolutePath} (*.jar)", color = Color(theme.muted), fontSize = 11.sp)
-        Text("Консольный режим: tgmod --console", color = Color(theme.muted), fontSize = 11.sp)
     }
 }
 

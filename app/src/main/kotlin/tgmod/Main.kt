@@ -38,7 +38,7 @@ fun consoleMain() {
         exitProcess(1)
     }
 
-    println("tgmod — клиент Telegram с поддержкой модов")
+    println("tgmod: клиент Telegram с поддержкой модов")
     val client =
         try {
             TdClient()
