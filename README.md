@@ -3,15 +3,17 @@
 ![CI](https://github.com/fpvboy6757465/tgmod/actions/workflows/ci.yml/badge.svg)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)
 ![JVM](https://img.shields.io/badge/JVM-21-orange?logo=openjdk&logoColor=white)
+![Android](https://img.shields.io/badge/Android-APK-3DDC84?logo=android&logoColor=white)
 ![TDLib](https://img.shields.io/badge/TDLib-1.8.72-2CA5E0?logo=telegram&logoColor=white)
 ![JUnit 5](https://img.shields.io/badge/JUnit-5.14-25A162?logo=junit5&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-Небольшой клиент Telegram на Kotlin/JVM поверх TDLib: десктопный GUI на Compose
-Desktop и консольный режим в том же процессе. Мне хотелось потрогать официальную
-библиотеку TDLib за пределами пугающих примеров на C++ и заодно сделать клиент,
-который расширяется без пересборки: закинул jar в `~/.tgmod/mods` — получил новый
-сценарий. Не бот, не Mini App и не обёртка над веб-версией.
+Небольшой клиент Telegram на Kotlin поверх TDLib: десктопный GUI на Compose
+Desktop, Android-приложение на Compose и консольный режим в том же процессе.
+Мне хотелось потрогать официальную библиотеку TDLib за пределами пугающих
+примеров на C++ и заодно сделать десктопный клиент, который расширяется без
+пересборки: закинул jar в `~/.tgmod/mods` — получил новый сценарий. Не бот, не
+Mini App и не обёртка над веб-версией.
 
 ![Демо-сессия tgmod](docs/screenshots/demo.png)
 
@@ -31,6 +33,8 @@ Desktop и консольный режим в том же процессе. Мн
 
 - GUI на Compose Desktop: вход по номеру/коду/2FA, список чатов, история и отправка
   сообщений;
+- Android-приложение в том же стиле Groove Box: вход, чаты, сообщения, удалённые и
+  настройки тем; общая логика сессии и хранилищ вынесена в `shared/`;
 - четыре готовые темы (Groove Box, Midnight, Forest, Paper) и переключатель ID
   (chat_id, user_id, message_id) в чатах, сообщениях и удалённых;
 - экран «Удалённые»: копии текста сообщений, которые были загружены в сессию, до
@@ -72,6 +76,12 @@ flowchart LR
 - **`gui/`** — Compose Desktop UI (`GuiMain.kt`), темы и настройки (`Theme.kt`),
   состояние чатов/сообщений/удалённых (`ChatStore.kt`) и связка с TDLib
   (`TdSession.kt`).
+- **`shared/`** — общий Kotlin-код десктопа и Android: `Mod`, `ModContext`,
+  `ModManager`, темы и настройки, состояние чатов/сообщений/удалённых (`ChatStore.kt`)
+  и связка с TDLib (`TdSession.kt`).
+- **`androidApp/`** — Android-модуль: `MainActivity.kt` на Compose Material 3,
+  конфиг в `SharedPreferences`, `TdClient` через JNI-обёртку `JsonClient` над
+  `libtdjson.so` (без JNA) и экраны чатов/удалённых/настроек.
 - **`example-mod/`** — отдельный Gradle-модуль, который собирается в свой jar и
   зависит от приложения только через `compileOnly(project(":app"))`.
 
@@ -83,10 +93,9 @@ flowchart LR
 
 | Слой | Технологии |
 |---|---|
-| Язык и сборка | Kotlin 2.5, Gradle 8.14 (wrapper), JDK 21 |
-| Telegram | TDLib 1.8.72 (`libtdjson.so`, JSON API) |
-| GUI | Compose Desktop 1.12, Material 3 |
-| Мост в нативный код | JNA 5.19 |
+| Язык и сборка | Kotlin 2.5, Gradle 9.7 (wrapper), JDK 21 |
+| Telegram | TDLib 1.8.72 на десктопе (JSON API), 1.8.65 на Android (JNI) |
+| GUI | Compose Desktop 1.12 + JNA 5.19; Android Compose Material 3 1.4 |
 | JSON | kotlinx.serialization 1.13 |
 | Тесты | JUnit 5.14, MockK 1.14 |
 | Качество кода | ktlint 15 (Gradle plugin) |
@@ -125,13 +134,11 @@ TDJSON_DIR=$(pwd)/native app/build/compose/binaries/main/app/tgmod/bin/tgmod
 тема и показ ID сохраняются в `~/.tgmod/ui.properties`. База и файлы TDLib хранятся
 в `~/.tgmod` (переопределяется `data_dir`).
 
-### Пакеты .deb и .exe
+### Пакеты .deb, .exe и .apk
 
 Готовые пакеты собираются в GitHub Actions (`.github/workflows/release.yml`) по
 тегу `v*` и прикладываются к GitHub Release; вручную тот же workflow запускается
 через `workflow_dispatch` и оставляет файлы в артефактах прогона.
-
-`tgmod` — десктопное JVM-приложение, поэтому `.apk` для него нет (это не Android-клиент).
 
 **Debian/Ubuntu (.deb):**
 
@@ -156,10 +163,35 @@ sudo apt install ./app/build/compose/binaries/main/deb/tgmod_0.1.0_amd64.deb
 (установка per-user, ярлык в меню «Пуск»). В CI Windows-сборка складывает
 `tdjson.dll` и его MinGW-зависимости в ресурсы пакета.
 
+**Android (.apk):**
+
+APK собирается из модуля `androidApp` (debug-подпись, `minSdk 24`, `targetSdk 37`,
+ABI `arm64-v8a` и `x86_64`). Нужны JDK 21, Android SDK с `platforms;android-37.0`
+и `build-tools;36.0.0` и `libtdjson.so` для Android из
+[up9cloud/android-libtdjson](https://github.com/up9cloud/android-libtdjson/releases/tag/v1.8.65)
+(в репозиторий не коммитится):
+
+```bash
+curl -fsSL -o /tmp/jniLibs.tar.gz \
+  https://github.com/up9cloud/android-libtdjson/releases/download/v1.8.65/jniLibs.tar.gz
+tar -xzf /tmp/jniLibs.tar.gz -C /tmp
+mkdir -p native/android
+cp -r /tmp/jniLibs/arm64-v8a /tmp/jniLibs/x86_64 native/android/
+
+./gradlew :androidApp:assembleDebug
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+`local.properties` с `sdk.dir=/path/to/android-sdk` или переменная `ANDROID_HOME`.
+При первом запуске приложение попросит `api_id` и `api_hash` и сохранит их в
+`SharedPreferences`; данные TDLib и настройки тем лежат во внутреннем каталоге
+приложения. Проверка без устройства: `apksigner verify` и `aapt2 dump badging`.
+
 ### Сборка libtdjson.so
 
 Готовую библиотеку в репозиторий не коммичу — она весит 48 МБ. Официальная
-инструкция: <https://tdlib.github.io/td/build.html>.
+инструкция: <https://tdlib.github.io/td/build.html>. Для Android используется
+готовая сборка `jniLibs.tar.gz` из `up9cloud/android-libtdjson` (см. раздел APK).
 
 ```bash
 git clone --depth 1 https://github.com/tdlib/td.git tdlib-src
@@ -189,7 +221,8 @@ mkdir -p native && cp tdlib-build/libtdjson.so native/
 - `ConfigTest` — чтение `tgmod.properties` из `~/.tgmod`.
 
 CI (`.github/workflows/ci.yml`) запускается на каждый push и pull request: JDK 21,
-`ktlintCheck`, `test`, публикация отчётов о тестах как артефакта.
+`ktlintCheck`, `test`, публикация отчётов о тестах как артефакта и отдельная
+job `Android APK` (сборка `:androidApp:assembleDebug` + `apksigner verify`).
 
 ## Моды
 
@@ -218,22 +251,32 @@ cp example-mod/build/libs/example-mod.jar ~/.tgmod/mods/
 
 ```
 tgmod/
-├── app/                         # клиент: конфиг, логин, TDLib, загрузчик модов
+├── app/                         # десктопный клиент: конфиг, логин, TDLib, загрузчик модов
 │   └── src/
-│       ├── main/kotlin/tgmod/   # Main.kt (консоль), gui/, tdlib/, mod/
+│       ├── main/kotlin/tgmod/   # Main.kt (консоль), gui/GuiMain.kt, tdlib/
 │       └── test/kotlin/tgmod/   # JUnit 5 + MockK
+├── shared/                      # общий код десктопа и Android: mod/, gui/ (логика, темы, ChatStore, TdSession)
+├── androidApp/                  # Android-приложение: Compose Material 3, SharedPreferences, JNI TdClient
+│   └── src/main/
+│       ├── kotlin/tgmod/android/MainActivity.kt
+│       ├── kotlin/tgmod/tdlib/TdClient.kt
+│       ├── java/io/github/up9cloud/td/JsonClient.java
+│       └── AndroidManifest.xml
 ├── example-mod/                 # пример мода (собирается в отдельный jar)
 ├── docs/screenshots/            # скриншоты для README и портфолио
-├── packaging/                   # иконки для .deb и .exe
-├── .github/workflows/ci.yml     # CI: ktlint + тесты
-├── .github/workflows/release.yml # сборка .deb/.exe и GitHub Release
-├── gradle/wrapper/              # Gradle Wrapper 8.14.3
+├── packaging/                   # иконки для .deb, .exe и .apk
+├── .github/workflows/ci.yml     # CI: ktlint + тесты + сборка APK
+├── .github/workflows/release.yml # сборка .deb/.exe/.apk и GitHub Release
+├── gradle/wrapper/              # Gradle Wrapper 9.7.0
 └── tgmod.properties.example     # шаблон конфигурации
 ```
 
 ## Ограничения
 
-- это десктопный TDLib-клиент, а не форк Telegram для Android: `.apk` не собирается;
+- Android-приложение — минимальный клиент в духе десктопного GUI, а не форк
+  Telegram: APK под debug-подписью, только `arm64-v8a` и `x86_64`, а локально он
+  проверен лишь сборкой (`apksigner verify`, `aapt2 dump badging`) без запуска на
+  устройстве или эмуляторе;
 - удалённые сообщения хранятся только в памяти, пока клиент запущен: если текст
   сообщения не был загружен в сессию, остаётся только его ID;
 - GUI собран и покрыт тестами логики, но визуально локально не проверялся — в

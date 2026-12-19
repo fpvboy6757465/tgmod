@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "tgmod"
 
-include("app", "example-mod")
+include("app", "example-mod", "androidApp")

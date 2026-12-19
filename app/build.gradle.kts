@@ -22,6 +22,8 @@ dependencies {
 }
 
 kotlin {
+    sourceSets["main"].kotlin.srcDir("../shared/src/main/kotlin")
+
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }

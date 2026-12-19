@@ -6,6 +6,7 @@ tgmod.properties
 mods/*.jar
 native/*.so
 native/windows/
+native/android/
 hs_err_pid*.log
 replay_pid*.log
 local.properties
